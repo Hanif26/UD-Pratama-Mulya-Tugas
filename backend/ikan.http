@@ -1,0 +1,64 @@
+@baseUrl = http://localhost:4000
+
+### 1. GET semua data ikan (200 OK)
+GET {{baseUrl}}/ikan
+
+### 2. GET katalog dengan filter kategori (200 OK)
+GET {{baseUrl}}/ikan/katalog?kategori=nila
+
+### 3. GET satu data ikan berdasarkan ID (200 OK)
+GET {{baseUrl}}/ikan/1
+
+### 4. GET ID tidak ditemukan (NotFoundException -> 404)
+GET {{baseUrl}}/ikan/9999
+
+### 5. POST tambah data ikan baru (201 Created)
+# @name createIkan
+POST {{baseUrl}}/ikan
+Content-Type: application/json
+
+{
+  "nama": "Gurame Fillet",
+  "kategori": "lainnya",
+  "bentuk": "fillet",
+  "hargaPerKg": 56000,
+  "stokKg": 20,
+  "deskripsi": "Fillet gurame segar untuk uji REST Client"
+}
+
+### 6. POST nama ikan duplikat (ConflictException -> 409)
+POST {{baseUrl}}/ikan
+Content-Type: application/json
+
+{
+  "nama": "Gurame Fillet",
+  "kategori": "lainnya",
+  "bentuk": "fillet",
+  "hargaPerKg": 56000,
+  "stokKg": 20
+}
+
+### 7. POST payload tidak valid (ValidationPipe -> 400)
+POST {{baseUrl}}/ikan
+Content-Type: application/json
+
+{
+  "nama": "",
+  "kategori": "tongkol",
+  "bentuk": "fillet",
+  "hargaPerKg": -500,
+  "stokKg": 10
+}
+
+### 8. PATCH ubah data ikan berdasarkan ID (200 OK)
+@createdId = {{createIkan.response.body.id}}
+PATCH {{baseUrl}}/ikan/{{createdId}}
+Content-Type: application/json
+
+{
+  "hargaPerKg": 59000,
+  "stokKg": 30
+}
+
+### 9. DELETE hapus data ikan berdasarkan ID (200 OK)
+DELETE {{baseUrl}}/ikan/{{createdId}}

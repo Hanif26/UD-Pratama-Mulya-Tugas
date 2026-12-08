@@ -1,71 +1,133 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { IkanEntity, KategoriIkan } from './ikan.entity';
-import { IKAN_SEED } from './ikan.seed';
+
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, KategoriIkan as PrismaKategoriIkan } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
 import { CreateIkanDto } from './dto/create-ikan.dto';
 import { UpdateIkanDto } from './dto/update-ikan.dto';
 
 @Injectable()
 export class IkanService {
-  private items: IkanEntity[] = [...IKAN_SEED];
-  private nextId = IKAN_SEED.length + 1;
+  constructor(private readonly prisma: PrismaService) {}
 
-  findAll(kategori?: string): IkanEntity[] {
-    if (!kategori) return this.items;
-    return this.items.filter((item) => item.kategori === (kategori as KategoriIkan));
+  async findAll(kategori?: string) {
+    return this.prisma.ikan.findMany({
+      where: kategori
+        ? { kategori: kategori as PrismaKategoriIkan }
+        : undefined,
+      orderBy: { id: 'asc' },
+    });
   }
 
-  findKatalog(kategori?: string): IkanEntity[] {
+  async findKatalog(kategori?: string) {
     return this.findAll(kategori);
   }
 
-  findOne(id: number): IkanEntity {
-    const found = this.items.find((item) => item.id === id);
+  async findOne(id: number) {
+    const found = await this.prisma.ikan.findUnique({
+      where: { id },
+    });
+
     if (!found) {
-      throw new NotFoundException(`Data ikan dengan id ${id} tidak ditemukan`);
+      throw new NotFoundException(
+        `Data ikan dengan id ${id} tidak ditemukan`,
+      );
     }
+
     return found;
   }
 
-  private assertUniqueName(nama: string, excludeId?: number): void {
-    const normalized = nama.trim().toLowerCase();
-    const duplicate = this.items.find(
-      (item) => item.id !== excludeId && item.nama.trim().toLowerCase() === normalized,
-    );
+  private async assertUniqueName(
+    nama: string,
+    excludeId?: number,
+  ): Promise<void> {
+    const duplicate = await this.prisma.ikan.findFirst({
+      where: {
+        nama: {
+          equals: nama.trim(),
+          mode: 'insensitive',
+        },
+        ...(excludeId !== undefined
+          ? { id: { not: excludeId } }
+          : {}),
+      },
+    });
+
     if (duplicate) {
-      throw new ConflictException(`Produk ikan dengan nama "${nama.trim()}" sudah terdaftar`);
+      throw new ConflictException(
+        `Produk ikan dengan nama "${nama.trim()}" sudah terdaftar`,
+      );
     }
   }
 
-  create(dto: CreateIkanDto): IkanEntity {
+  async create(dto: CreateIkanDto) {
     const namaBersih = dto.nama.trim();
-    this.assertUniqueName(namaBersih);
 
-    const created: IkanEntity = {
-      id: this.nextId++,
-      ...dto,
-      nama: namaBersih,
-    };
-    this.items.push(created);
-    return created;
+    await this.assertUniqueName(namaBersih);
+
+    try {
+      return await this.prisma.ikan.create({
+        data: {
+          ...dto,
+          nama: namaBersih,
+          kategori: dto.kategori as PrismaKategoriIkan,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          `Produk ikan dengan nama "${namaBersih}" sudah terdaftar`,
+        );
+      }
+
+      throw error;
+    }
   }
 
-  update(id: number, dto: UpdateIkanDto): IkanEntity {
-    const current = this.findOne(id);
-    const nextNama = dto.nama !== undefined ? dto.nama.trim() : current.nama;
-    this.assertUniqueName(nextNama, id);
+  async update(id: number, dto: UpdateIkanDto) {
+    const current = await this.findOne(id);
 
-    const updated: IkanEntity = {
-      ...current,
-      ...dto,
-      nama: nextNama,
-    };
-    this.items = this.items.map((item) => (item.id === id ? updated : item));
-    return updated;
+    const nextNama =
+      dto.nama !== undefined ? dto.nama.trim() : current.nama;
+
+    await this.assertUniqueName(nextNama, id);
+
+    try {
+      return await this.prisma.ikan.update({
+        where: { id },
+        data: {
+          ...dto,
+          nama: nextNama,
+          kategori: dto.kategori as PrismaKategoriIkan | undefined,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          `Produk ikan dengan nama "${nextNama}" sudah terdaftar`,
+        );
+      }
+
+      throw error;
+    }
   }
 
-  remove(id: number): { deleted: boolean; id: number } {
-    this.findOne(id);
-    this.items = this.items.filter((item) => item.id !== id);
+  async remove(id: number) {
+    await this.findOne(id);
+
+    await this.prisma.ikan.delete({
+      where: { id },
+    });
+
     return { deleted: true, id };
   }
 }

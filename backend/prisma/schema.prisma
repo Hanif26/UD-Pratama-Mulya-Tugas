@@ -1,0 +1,31 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum KategoriIkan {
+  nila
+  lele
+  dori
+  lainnya
+}
+
+enum BentukIkan {
+  fillet
+  potong
+  utuh
+}
+
+model Ikan {
+  id         Int          @id @default(autoincrement())
+  nama       String       @unique
+  kategori   KategoriIkan
+  bentuk     BentukIkan
+  hargaPerKg Int
+  stokKg     Float
+  deskripsi  String?
+}
